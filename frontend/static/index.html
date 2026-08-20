@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Retail PIM Assistant | Vendor Data Ingestion & Canonical Golden Record Engine</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Material+Symbols+Outlined">
+<style>
+  :root {
+    --accent: #1a73e8;
+    --accent-dark: #1557b0;
+    --accent-gradient: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%);
+    --bg: #f8fafc;
+    --card-bg: #ffffff;
+    --border: #e2e8f0;
+    --text-primary: #0f172a;
+    --text-muted: #64748b;
+    --success-bg: #f0fdf4;
+    --success-border: #bbf7d0;
+    --success-text: #166534;
+    --warning-bg: #fffbeb;
+    --warning-border: #fef08a;
+    --warning-text: #854d0e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  
+  /* Navigation Header */
+  header {
+    background: var(--accent-gradient);
+    color: #fff;
+    padding: 0.85rem 1.5rem;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 10;
+  }
+  .header-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .header-title {
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .badge {
+    background: rgba(255,255,255,0.2);
+    padding: 0.2rem 0.55rem;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  /* Nav Tabs */
+  .nav-tabs {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .nav-tab {
+    background: rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.8);
+    border: 1px solid rgba(255,255,255,0.2);
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: all 0.2s ease;
+  }
+  .nav-tab:hover {
+    background: rgba(255,255,255,0.2);
+    color: #fff;
+  }
+  .nav-tab.active {
+    background: #ffffff;
+    color: #0f172a;
+    border-color: #ffffff;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  }
+
+  /* Main Container Views */
+  .main-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  .tab-view {
+    display: none;
+    flex: 1;
+    flex-direction: column;
+    overflow-y: auto;
+    width: 100%;
+    height: 100%;
+  }
+  .tab-view.active {
+    display: flex;
+  }
+
+  /* Chat Tab Styling */
+  #quick-pills {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.6rem 1.2rem;
+    background: #ffffff;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    max-width: 950px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .pill {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    padding: 0.35rem 0.75rem;
+    border-radius: 16px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .pill:hover {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+  }
+  #log { flex:1; overflow-y:auto; padding:1.2rem; max-width:950px; width:100%; margin:0 auto; }
+  .msg { margin:.6rem 0; }
+  .msg.user { text-align:right; }
+  .bubble { display:inline-block; padding:.75rem 1.1rem; border-radius:14px; background:#fff; border:1px solid var(--border); text-align:left; max-width:90%; white-space:pre-wrap; box-shadow: 0 2px 4px rgba(0,0,0,0.02); line-height: 1.5; font-size: 0.95rem; }
+  .msg.user .bubble { background: var(--accent-gradient); color:#fff; border:none; box-shadow: 0 4px 10px rgba(37,99,235,0.3); }
+  .bubble.rich { background:transparent; border:none; padding:0; max-width:100%; white-space:normal; box-shadow: none; }
+  #chat-form { display:flex; gap:.6rem; padding:1rem 1.5rem; border-top:1px solid var(--border); background:#fff; max-width:950px; margin:0 auto; width:100%; }
+  input, select, textarea { padding:.7rem 0.9rem; border:1px solid var(--border); border-radius:8px; font-size:0.9rem; font-family: inherit; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.15); }
+  button { padding:.7rem 1.3rem; border:none; border-radius:8px; background: var(--accent-gradient); color:#fff; font-weight:600; font-size: 0.9rem; cursor:pointer; font-family: inherit; transition: opacity 0.15s ease; }
+  button:hover { opacity: 0.95; }
+  button.btn-secondary { background: #e2e8f0; color: #334155; }
+  button.btn-secondary:hover { background: #cbd5e1; }
+
+  /* Vendor Portal Form Styling */
+  .portal-container {
+    max-width: 1000px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 1.5rem;
+  }
+  .portal-header {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem 1.5rem;
+    margin-bottom: 1.2rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+  .portal-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin: 0 0 0.3rem 0;
+    color: var(--text-primary);
+  }
+  .portal-desc {
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    margin: 0;
+  }
+  
+  .vendor-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .form-label {
+    font-weight: 600;
+    font-size: 0.82rem;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .data-type-tag {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    font-weight: 600;
+    background: #e0f2fe;
+    color: #0369a1;
+  }
+  .data-type-tag.lov { background: #fef3c7; color: #92400e; }
+  .data-type-tag.integer { background: #f3e8ff; color: #6b21a8; }
+  .data-type-tag.decimal { background: #dcfce7; color: #166534; }
+
+  /* Accordion Sections */
+  .section-card {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 1rem;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .section-header {
+    background: #f8fafc;
+    padding: 0.9rem 1.2rem;
+    font-weight: 700;
+    font-size: 0.95rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+  .section-body {
+    padding: 1.2rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+  }
+
+  .form-actions {
+    display: flex;
+    gap: 1rem;
+    justify-content: flex-end;
+    margin-top: 1.5rem;
+    margin-bottom: 2rem;
+  }
+
+  /* A2UI components styling */
+  .a2card { border:1px solid var(--border); border-radius:12px; padding:1rem; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.06); max-width:100%; }
+  .a2card + .a2card, .a2col > .a2card { margin-top:.6rem; }
+  .a2col { display:flex; flex-direction:column; gap:.4rem; }
+  .a2row { display:flex; flex-direction:row; gap:.6rem; align-items:center; flex-wrap:wrap; }
+  .a2row.between { justify-content:space-between; }
+  .a2text { margin:0; line-height:1.4; }
+  .a2text.a2-h1 { font-size:1.5rem; font-weight:700; }
+  .a2text.a2-h2 { font-size:1.25rem; font-weight:700; }
+  .a2text.a2-h3 { font-size:1.1rem; font-weight:600; }
+  .a2text.a2-h4 { font-size:1.1rem; font-weight:600; }
+  .a2text.a2-caption { font-size:.85rem; color:#666; }
+  .a2divider { border:none; border-top:1px solid var(--border); margin:.4rem 0; width:100%; }
+  .a2img { max-width:100%; border-radius:8px; display:block; }
+  .material-symbols-outlined { font-family:'Material Symbols Outlined'; font-size:1.25rem; line-height:1; vertical-align:middle; color:var(--accent); }
+
+  /* Table styling inside chat bubble */
+  .bubble table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.8rem 0;
+    font-size: 0.88rem;
+  }
+  .bubble th, .bubble td {
+    padding: 0.55rem 0.75rem;
+    border: 1px solid #cbd5e1;
+    text-align: left;
+  }
+  .bubble th {
+    background: #f1f5f9;
+    font-weight: 700;
+    color: #1e293b;
+  }
+  .bubble tr:nth-child(even) {
+    background: #f8fafc;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-brand">
+    <div class="header-title">
+      <span class="material-symbols-outlined" style="color: #60a5fa; font-size: 1.5rem;">inventory_2</span>
+      Retail PIM Assistant
+    </div>
+    <span class="badge">Canonical Golden Record Engine</span>
+  </div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('chat')">
+      <span class="material-symbols-outlined" style="font-size: 1.1rem; color: inherit;">chat</span> Assistant Chat
+    </button>
+    <button class="nav-tab" onclick="switchTab('portal')">
+      <span class="material-symbols-outlined" style="font-size: 1.1rem; color: inherit;">publish</span> Vendor Data Ingestion
+    </button>
+  </div>
+</header>
+
+<div class="main-content">
+  <!-- TAB 1: Chat View -->
+  <div id="tab-chat" class="tab-view active">
+    <div id="quick-pills">
+      <div class="pill" onclick="sendPrompt('Show me the Golden Record for SKU-1001.')">📦 Inspect SKU-1001</div>
+      <div class="pill" onclick="sendPrompt('Run multi-vendor ingestion for SKU-9001 from Vendor-Primary-Manufacturer (T1) and Vendor-Apex (T2).')">🧪 Multi-Vendor Priority Test</div>
+      <div class="pill" onclick="sendPrompt('Test LOV Enum auto-correction for activity jogging, tote bag, and batteries with batteries.')">🏷️ LOV Enum Auto-Correction</div>
+    </div>
+    <div id="log"></div>
+    <form id="chat-form">
+      <input id="chat-input" placeholder="Ask about SKU golden records, vendor feeds, or run canonicalization rules…" autocomplete="off" autofocus>
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <!-- TAB 2: Vendor Ingestion Portal View -->
+  <div id="tab-portal" class="tab-view">
+    <div class="portal-container">
+      <div class="portal-header">
+        <h2 class="portal-title">📥 Vendor SKU Attribute Ingestion Portal</h2>
+        <p class="portal-desc">Submit raw product attribute facts for ingestion under a specific SKU. The agent will standardize LOV enums, parse data types, apply vendor tier priorities, and generate the updated Golden Record.</p>
+        
+        <div class="vendor-meta-grid">
+          <div class="form-group">
+            <label class="form-label">Vendor Identity & Tier</label>
+            <select id="v-id">
+              <option value="Vendor-Primary-Manufacturer">Vendor-Primary-Manufacturer (Tier T1 - Brand/Manufacturer)</option>
+              <option value="Vendor-Apex">Vendor-Apex (Tier T2 - Primary Supplier)</option>
+              <option value="Vendor-North" selected>Vendor-North (Tier T3 - Marketplace Aggregator)</option>
+              <option value="Vendor-Global">Vendor-Global (Tier T4 - Enrichment Vendor)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Target SKU ID</label>
+            <input id="v-sku" value="SKU-1001" placeholder="e.g. SKU-1001">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Source Feed Type</label>
+            <select id="v-source">
+              <option value="api">Automated Structured Spec Feed (API)</option>
+              <option value="manual_entry">Vendor Portal Manual Form</option>
+              <option value="edi_feed">EDI Batch Data Ingestion</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Fact Confidence Score</label>
+            <input id="v-confidence" type="number" step="0.05" min="0.5" max="1.0" value="0.95">
+          </div>
+        </div>
+      </div>
+
+      <form id="vendor-form" onsubmit="handleVendorSubmit(event)">
+        <!-- Section 1: General Product Information -->
+        <div class="section-card">
+          <div class="section-header">
+            <span>📌 Core Product Identifiers & Classification</span>
+            <span class="material-symbols-outlined">expand_more</span>
+          </div>
+          <div class="section-body">
+            <div class="form-group">
+              <label class="form-label">Product Title / Name <span class="data-type-tag">Text</span></label>
+              <input id="attr-title" placeholder="e.g. Breathable Linen Summer Shirt">
+            </div>
+            <div class="form-group">
+              <label class="form-label">MSRP Price ($) <span class="data-type-tag decimal">Decimal</span></label>
+              <input id="attr-price" type="number" step="0.01" placeholder="e.g. 45.00">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Activity <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-activity" list="opts-activity" placeholder="e.g. Running, jogging, Hiking, Yoga">
+              <datalist id="opts-activity">
+                <option value="Running"><option value="Hiking"><option value="Yoga"><option value="Casual"><option value="Fitness">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Age Group <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-age" list="opts-age" placeholder="e.g. Adult, Toddler, Kids">
+              <datalist id="opts-age">
+                <option value="Infant"><option value="Toddler"><option value="Kids"><option value="Teens"><option value="Adult">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Age Recommendation (Kids) <span class="data-type-tag">Text</span></label>
+              <input id="attr-age_rec" placeholder="e.g. Recommended for ages 3-6 years">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Theme <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-theme" list="opts-theme" placeholder="e.g. Summer, Minimalist, Floral">
+              <datalist id="opts-theme">
+                <option value="Floral"><option value="Minimalist"><option value="Vintage"><option value="Sports"><option value="Summer">
+              </datalist>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 2: Apparel, Footwear & Accessories -->
+        <div class="section-card">
+          <div class="section-header">
+            <span>🧥 Apparel, Footwear & Accessories Attributes</span>
+            <span class="material-symbols-outlined">expand_more</span>
+          </div>
+          <div class="section-body">
+            <div class="form-group">
+              <label class="form-label">Clothing Feature <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-clothing_feature" list="opts-clothing_feature" placeholder="e.g. Moisture Wicking, Breathable">
+              <datalist id="opts-clothing_feature">
+                <option value="Wrinkle Resistant"><option value="Moisture Wicking"><option value="UV Protection"><option value="Breathable">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Coat Style <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-coat_style" list="opts-coat_style" placeholder="e.g. Trench, Parka, Puffer">
+              <datalist id="opts-coat_style">
+                <option value="Trench"><option value="Parka"><option value="Puffer"><option value="Peacoat">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Boot Calf Width Range <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-boot_calf_width_range" list="opts-boot_calf" placeholder="e.g. Wide, Standard, Narrow">
+              <datalist id="opts-boot_calf">
+                <option value="Narrow"><option value="Standard"><option value="Wide"><option value="Extra Wide">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Boot Calf Width Range Sequence <span class="data-type-tag integer">Integer</span></label>
+              <input id="attr-boot_calf_width_range_sequence" type="number" placeholder="e.g. 3">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Boot Shaft Height Description <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-boot_shaft_height_description" list="opts-boot_shaft" placeholder="e.g. Ankle, Knee-High">
+              <datalist id="opts-boot_shaft">
+                <option value="Ankle"><option value="Mid-Calf"><option value="Knee-High"><option value="Over-The-Knee">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Collection <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-collection" list="opts-collection" placeholder="e.g. Summer Essentials, Heritage Classic">
+              <datalist id="opts-collection">
+                <option value="Summer Essentials"><option value="Heritage Classic"><option value="Active Performance">
+              </datalist>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 3: Bags & Accessories -->
+        <div class="section-card">
+          <div class="section-header">
+            <span>👜 Bags, Luggage & Jewelry</span>
+            <span class="material-symbols-outlined">expand_more</span>
+          </div>
+          <div class="section-body">
+            <div class="form-group">
+              <label class="form-label">Bag Style <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-bag_style" list="opts-bag_style" placeholder="e.g. Tote, Backpack, Crossbody">
+              <datalist id="opts-bag_style">
+                <option value="Tote"><option value="Backpack"><option value="Crossbody"><option value="Duffle"><option value="Clutch">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Bag Feature <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-bag_feature" list="opts-bag_feature" placeholder="e.g. Water Resistant, Laptop Sleeve">
+              <datalist id="opts-bag_feature">
+                <option value="Water Resistant"><option value="Padded Laptop Sleeve"><option value="RFID Blocking"><option value="Expandable">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Bag Interior Capacity <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-bag_interior_capacity" list="opts-bag_capacity" placeholder="e.g. Medium (10L - 25L)">
+              <datalist id="opts-bag_capacity">
+                <option value="Compact (< 10L)"><option value="Medium (10L - 25L)"><option value="Large (25L - 40L)"><option value="Extra Large (> 40L)">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Closure <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-closure" list="opts-closure" placeholder="e.g. Zipper, Button, Buckle">
+              <datalist id="opts-closure">
+                <option value="Zipper"><option value="Button"><option value="Lobster Claw"><option value="Drawstring"><option value="Buckle">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Bracelet Style <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-bracelet_style" list="opts-bracelet" placeholder="e.g. Tennis, Bangle, Cuff">
+              <datalist id="opts-bracelet">
+                <option value="Tennis"><option value="Cuff"><option value="Bangle"><option value="Chain Link">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Center Gemstone Carat Weight <span class="data-type-tag decimal">Decimal</span></label>
+              <input id="attr-center_gemstone_carat_weight" type="number" step="0.01" placeholder="e.g. 1.25">
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 4: Electronics & Baby Gear -->
+        <div class="section-card">
+          <div class="section-header">
+            <span>⚡ Electronics, Hardware & Baby Gear</span>
+            <span class="material-symbols-outlined">expand_more</span>
+          </div>
+          <div class="section-body">
+            <div class="form-group">
+              <label class="form-label">Batteries Included <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-batteries_included" list="opts-batteries" placeholder="e.g. Yes, No, with batteries">
+              <datalist id="opts-batteries">
+                <option value="Yes"><option value="No">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Battery Chemistry <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-battery_chemistry" list="opts-chem" placeholder="e.g. Lithium-Ion, Alkaline">
+              <datalist id="opts-chem">
+                <option value="Lithium-Ion"><option value="Alkaline"><option value="NiMH"><option value="Lead Acid">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Battery Type <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-battery_type" list="opts-btype" placeholder="e.g. AA, AAA, CR2032">
+              <datalist id="opts-btype">
+                <option value="AA"><option value="AAA"><option value="CR2032"><option value="Rechargeable Pack">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Baby Gear Feature <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-baby_gear_feature" list="opts-baby_feature" placeholder="e.g. Foldable, Lightweight Stroller">
+              <datalist id="opts-baby_feature">
+                <option value="Lightweight Stroller"><option value="Foldable"><option value="Reversible Seat"><option value="All-Terrain Wheels">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Baby Gear Safety Details <span class="data-type-tag">Text</span></label>
+              <input id="attr-baby_gear_safety_details" placeholder="e.g. 5-point harness with crash-tested frame">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Baby Gear Seat Details <span class="data-type-tag">Text</span></label>
+              <input id="attr-baby_gear_seat_details" placeholder="e.g. Multi-position recline with memory foam padding">
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 5: Beauty & Beverages -->
+        <div class="section-card">
+          <div class="section-header">
+            <span>💄 Beauty, Personal Care & Beverages</span>
+            <span class="material-symbols-outlined">expand_more</span>
+          </div>
+          <div class="section-body">
+            <div class="form-group">
+              <label class="form-label">Application Area <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-application_area" list="opts-app_area" placeholder="e.g. Face, Body, Hair">
+              <datalist id="opts-app_area">
+                <option value="Face"><option value="Body"><option value="Hair"><option value="Eyes"><option value="Lips">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Beauty Product Packaging Feature <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-beauty_product_packaging_feature" list="opts-beauty_pkg" placeholder="e.g. Pump Dispenser, Dropper">
+              <datalist id="opts-beauty_pkg">
+                <option value="Pump Dispenser"><option value="Dropper"><option value="Airless Bottle"><option value="Recyclable Tube">
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Beverage Type <span class="data-type-tag lov">LOV Enum</span></label>
+              <input id="attr-beverage_type" list="opts-beverage" placeholder="e.g. Sparkling Water, Cold Brew Coffee">
+              <datalist id="opts-beverage">
+                <option value="Sparkling Water"><option value="Energy Drink"><option value="Organic Tea"><option value="Cold Brew Coffee">
+              </datalist>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn-secondary" onclick="fillSampleData()">⚡ Fill Sample Vendor Data</button>
+          <button type="submit">📥 Ingest & Canonicalize Vendor Data</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+const log = document.getElementById("log");
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
+
+function switchTab(tabName) {
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+  
+  if (tabName === 'chat') {
+    document.querySelectorAll('.nav-tab')[0].classList.add('active');
+    document.getElementById('tab-chat').classList.add('active');
+  } else {
+    document.querySelectorAll('.nav-tab')[1].classList.add('active');
+    document.getElementById('tab-portal').classList.add('active');
+  }
+}
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function bubble(who) {
+  const m = el("div", "msg " + who);
+  const b = el("div", "bubble");
+  m.appendChild(b); log.appendChild(m); log.scrollTop = log.scrollHeight;
+  return b;
+}
+
+/* --- Markdown Table to HTML conversion helper --- */
+function formatMarkdownText(text) {
+  if (!text) return "";
+  
+  // Check if text contains a markdown table
+  if (text.includes("|") && text.includes("---")) {
+    const lines = text.split("\n");
+    let inTable = false;
+    let tableHtml = "<table>";
+    let regularText = [];
+
+    for (let line of lines) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
+        if (!inTable) {
+          inTable = true;
+        }
+        if (trimmed.includes(":---") || trimmed.includes("---")) {
+          continue; // skip header separator line
+        }
+        const cells = trimmed.split("|").slice(1, -1).map(c => c.trim());
+        const isHeader = !tableHtml.includes("</thead>");
+        if (isHeader) {
+          tableHtml += "<thead><tr>" + cells.map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>";
+        } else {
+          tableHtml += "<tr>" + cells.map(c => `<td>${c}</td>`).join("") + "</tr>";
+        }
+      } else {
+        if (inTable) {
+          inTable = false;
+          tableHtml += "</tbody></table>";
+          regularText.push(tableHtml);
+          tableHtml = "<table>";
+        }
+        if (trimmed) regularText.push(trimmed);
+      }
+    }
+    if (inTable) {
+      tableHtml += "</tbody></table>";
+      regularText.push(tableHtml);
+    }
+    return regularText.join("<br>");
+  }
+  return text.replace(/\n/g, "<br>");
+}
+
+function renderReply(b, parts) {
+  b.innerHTML = "";   // clear the "…" placeholder
+  const texts = parts.filter(p => p && (p.kind === "text" || (!p.kind && p.text))).map(p => p.text || "");
+  const a2ui = parts.filter(p => p && p.kind === "a2ui" && p.data).map(p => p.data);
+
+  const textStr = texts.join("\n").trim();
+  if (textStr) {
+    const formattedDiv = document.createElement("div");
+    formattedDiv.innerHTML = formatMarkdownText(textStr);
+    b.appendChild(formattedDiv);
+  }
+
+  if (a2ui.length) {
+    b.classList.add("rich");
+    if (!renderSurface(a2ui, b)) b.appendChild(el("div", null, flattenText(a2ui) || "(no card content)"));
+  }
+  if (!b.childNodes.length) b.textContent = "(no response)";
+  log.scrollTop = log.scrollHeight;
+}
+
+function sendPrompt(promptText) {
+  switchTab('chat');
+  chatInput.value = promptText;
+  chatForm.dispatchEvent(new Event("submit"));
+}
+
+chatForm.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const text = chatInput.value.trim();
+  if (!text) return;
+  bubble("user").textContent = text;
+  chatInput.value = "";
+  const b = bubble("agent"); b.textContent = "…";
+  try {
+    const res = await fetch("/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text }) });
+    const raw = await res.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { throw new Error(`Server returned non-JSON (HTTP ${res.status}). ${raw.slice(0, 300)}`); }
+    renderReply(b, data.parts || []);
+  } catch (e) {
+    b.textContent = "Error: " + e.message;
+  }
+});
+
+/* --- Sample Data Auto-Fill --- */
+function fillSampleData() {
+  document.getElementById('v-id').value = 'Vendor-Apex';
+  document.getElementById('v-sku').value = 'SKU-1001';
+  document.getElementById('attr-title').value = 'Premium Breathable Summer Linen Shirt';
+  document.getElementById('attr-price').value = '42.50';
+  document.getElementById('attr-activity').value = 'jogging'; // Tests LOV Enum auto-correction to Running!
+  document.getElementById('attr-age').value = 'Adult';
+  document.getElementById('attr-clothing_feature').value = 'quick dry'; // Tests LOV Enum auto-correction to Moisture Wicking!
+  document.getElementById('attr-bag_style').value = 'tote bag'; // Tests LOV Enum auto-correction to Tote!
+  document.getElementById('attr-bag_feature').value = 'waterproof'; // Tests LOV Enum auto-correction to Water Resistant!
+  document.getElementById('attr-batteries_included').value = 'with batteries'; // Tests LOV Enum auto-correction to Yes!
+  document.getElementById('attr-theme').value = 'Summer';
+  document.getElementById('attr-application_area').value = 'Body';
+}
+
+/* --- Vendor Portal Form Submission --- */
+function handleVendorSubmit(event) {
+  event.preventDefault();
+  
+  const vendorId = document.getElementById('v-id').value;
+  const sku = document.getElementById('v-sku').value.trim();
+  
+  if (!sku) {
+    alert("Please enter a valid SKU ID.");
+    return;
+  }
+
+  // Gather populated attributes
+  const attrInputs = [
+    { id: 'attr-title', key: 'title' },
+    { id: 'attr-price', key: 'price' },
+    { id: 'attr-activity', key: 'activity' },
+    { id: 'attr-age', key: 'age' },
+    { id: 'attr-age_rec', key: 'age_recommendation_kids_products' },
+    { id: 'attr-theme', key: 'theme' },
+    { id: 'attr-clothing_feature', key: 'clothing_feature' },
+    { id: 'attr-coat_style', key: 'coat_style' },
+    { id: 'attr-boot_calf_width_range', key: 'boot_calf_width_range' },
+    { id: 'attr-boot_calf_width_range_sequence', key: 'boot_calf_width_range_sequence' },
+    { id: 'attr-boot_shaft_height_description', key: 'boot_shaft_height_description' },
+    { id: 'attr-collection', key: 'collection' },
+    { id: 'attr-bag_style', key: 'bag_style' },
+    { id: 'attr-bag_feature', key: 'bag_feature' },
+    { id: 'attr-bag_interior_capacity', key: 'bag_interior_capacity' },
+    { id: 'attr-closure', key: 'closure' },
+    { id: 'attr-bracelet_style', key: 'bracelet_style' },
+    { id: 'attr-center_gemstone_carat_weight', key: 'center_gemstone_carat_weight' },
+    { id: 'attr-batteries_included', key: 'batteries_included' },
+    { id: 'attr-battery_chemistry', key: 'battery_chemistry' },
+    { id: 'attr-battery_type', key: 'battery_type' },
+    { id: 'attr-baby_gear_feature', key: 'baby_gear_feature' },
+    { id: 'attr-baby_gear_safety_details', key: 'baby_gear_safety_details' },
+    { id: 'attr-baby_gear_seat_details', key: 'baby_gear_seat_details' },
+    { id: 'attr-application_area', key: 'application_area' },
+    { id: 'attr-beauty_product_packaging_feature', key: 'beauty_product_packaging_feature' },
+    { id: 'attr-beverage_type', key: 'beverage_type' },
+  ];
+
+  const payload = {};
+  attrInputs.forEach(item => {
+    const val = document.getElementById(item.id).value.trim();
+    if (val !== "") {
+      payload[item.key] = val;
+    }
+  });
+
+  if (Object.keys(payload).length === 0) {
+    alert("Please fill in at least one attribute to ingest.");
+    return;
+  }
+
+  const promptText = `Ingest raw vendor attribute facts for vendor '${vendorId}' under SKU '${sku}' with attributes: ${JSON.stringify(payload)}. Show the standardization notes and updated Golden Record table.`;
+  
+  sendPrompt(promptText);
+}
+
+/* --- A2UI mini-renderer (v0.8 Basic Catalog) --- */
+function boundStr(v) {
+  if (v == null) return "";
+  if (typeof v === "string") return v;
+  if (typeof v.literalString === "string") return v.literalString;
+  return "";
+}
+
+function childIds(props) {
+  const ids = [];
+  if (props && typeof props.child === "string") ids.push(props.child);
+  const ch = props && props.children;
+  if (ch && Array.isArray(ch.explicitList)) for (const c of ch.explicitList) if (typeof c === "string") ids.push(c);
+  return ids;
+}
+
+function iconName(n) { return String(n || "").replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/\s+/g, "_").toLowerCase(); }
+
+function buildNode(id, comps, seen) {
+  if (!id || seen.has(id)) return null;
+  seen.add(id);
+  const spec = comps[id];
+  if (!spec || typeof spec !== "object") return null;
+  const type = Object.keys(spec)[0];
+  const props = spec[type] || {};
+  const kids = () => childIds(props).map(cid => buildNode(cid, comps, seen)).filter(Boolean);
+
+  switch (type) {
+    case "Card": {
+      const d = el("div", "a2card"); kids().forEach(n => d.appendChild(n)); return d;
+    }
+    case "Column":
+    case "List": {
+      const horizontal = type === "List" && props.direction === "horizontal";
+      const d = el("div", horizontal ? "a2row" : "a2col"); kids().forEach(n => d.appendChild(n)); return d;
+    }
+    case "Row": {
+      const d = el("div", "a2row" + (props.distribution === "spaceBetween" ? " between" : ""));
+      kids().forEach(n => d.appendChild(n)); return d;
+    }
+    case "Text": {
+      const t = el("div", "a2text");
+      const hint = String(props.usageHint || "body").toLowerCase();
+      if (["h1", "h2", "h3", "h4", "h5", "h6"].includes(hint)) t.classList.add("a2-" + hint);
+      else if (hint === "caption") t.classList.add("a2-caption");
+      t.textContent = boundStr(props.text);
+      return t;
+    }
+    case "Divider":
+      return el("hr", "a2divider");
+    case "Image": {
+      const src = boundStr(props.url || props.src);
+      if (!/^https?:\/\//i.test(src)) return null;
+      const img = el("img", "a2img"); img.src = src; img.alt = boundStr(props.alt) || ""; return img;
+    }
+    case "Icon": {
+      const s = el("span", "material-symbols-outlined"); s.textContent = iconName(boundStr(props.name) || props.name); return s;
+    }
+    default:
+      return null;
+  }
+}
+
+function renderSurface(messages, container) {
+  const comps = {};
+  const roots = [];
+  for (const m of messages) {
+    if (m.beginRendering && typeof m.beginRendering.root === "string") roots.push(m.beginRendering.root);
+    const su = m.surfaceUpdate;
+    if (su && Array.isArray(su.components)) for (const c of su.components) if (c && c.id && c.component) comps[c.id] = c.component;
+  }
+  let rootIds = roots.filter(r => comps[r]);
+  if (rootIds.length === 0) {
+    const referenced = new Set();
+    for (const id in comps) { const spec = comps[id]; childIds(spec[Object.keys(spec)[0]] || {}).forEach(c => referenced.add(c)); }
+    rootIds = Object.keys(comps).filter(id => !referenced.has(id));
+  }
+  let drew = false;
+  for (const rid of rootIds) { const node = buildNode(rid, comps, new Set()); if (node) { container.appendChild(node); drew = true; } }
+  return drew;
+}
+
+function flattenText(messages) {
+  const out = [];
+  for (const m of messages) {
+    const su = m.surfaceUpdate;
+    if (su && Array.isArray(su.components)) for (const c of su.components) if (c && c.component && c.component.Text) out.push(boundStr(c.component.Text.text));
+  }
+  return out.join("\n").trim();
+}
+</script>
+</body>
+</html>
